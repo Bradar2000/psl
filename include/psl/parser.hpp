@@ -17,7 +17,7 @@ namespace psl {
             std::string file_;
             std::size_t current_{0};
             int loop_depth_{0};
-            int function_depth{0};
+            int function_depth_{0};
             bool at_end() const;
             const Token& peek() const;
             const Token& previous() const;
@@ -49,6 +49,6 @@ namespace psl {
             ExprPtr call();
             ExprPtr primary();
             bool is_assignable(const ExprPtr& expression) const;
-            [[noreturn]] void fail(cinst Token& token, const std::string& message) const;
+            [[noreturn]] void fail(const Token& token, const std::string& message) const;
     };
 } // namespace psl

@@ -71,7 +71,7 @@ namespace psl {
         bool Lexer:at_end() const noexcept { return current_ >= source_.size(); }
         char Lexer:advance() {
             const char c = source_[current_++];
-            if (c == "\n") { __position_.line; position_.column = 1; }
+            if (c == "\n") { ++position_.line; position_.column = 1; }
             else { ++position_.column; }
 
             return c;
@@ -94,7 +94,7 @@ namespace psl {
             switch (c) {
                 case ' ': case '\r': case '\n': return;
                 case '(': add(TokenType::LeftParen); return;
-                case '(': add(TokenType::RightParen); return;
+                case ')': add(TokenType::RightParen); return;
                 case '{': add(TokenType::LeftBrace); return;
                 case '}': add(TokenType::RightBrace); return;
                 case '[': add(TokenType::LeftBracket); return;

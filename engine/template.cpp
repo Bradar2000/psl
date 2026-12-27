@@ -34,11 +34,11 @@ namespace psl {
         while (cursor < source.size()) {
             const std::size_t start = source.find(open, cursor);
             if (start == std::string_view::npos) {
-                if (cursor < source.size()) parts.push_back({false, std::string(source,substr(cursor))});
+                if (cursor < source.size()) parts.push_back({false, std::string(source.substr(cursor))});
                 break;
             }
 
-            if (start > cursor) parts.push_back({fa;se, std::string(source.substr(cursor, start - cursor))});
+            if (start > cursor) parts.push_back({false, std::string(source.substr(cursor, start - cursor))});
 
             const std::size_t body_start = start + open.size();
             const std::size_t end = source.find(close, body_start);

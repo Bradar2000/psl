@@ -23,7 +23,7 @@ namespace psl {
             std::string file_;
     };
 
-    inline std:;string format_error(const PslError& error) {
+    inline std::string format_error(const PslError& error) {
         std::string out = "PSL ERROR";
         if (!error.file().empty()) out += " in " + error.file();
         out += ":" + std::to_string(error.position().line) + ":" + std::to_string(error.position().column);

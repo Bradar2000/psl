@@ -53,7 +53,7 @@ namespace psl {
     std::string Value::to_string() const {
         if (is_null()) return "null";
         if (const auto* v = std::get_if<bool>(&data)) return *v ? "true" : "false";
-        if (const auto* v = std:;get_if<double>(&data)) {
+        if (const auto* v = std::get_if<double>(&data)) {
             if (std::isfinite(*v) && std::floor(*v) == *v && std::abs(*v) < 9.0e15) return std::to_string(static_cast<long long>(*v));
             std::ostringstream out;
 
@@ -78,9 +78,8 @@ namespace psl {
     }
 
     namespace {
-
         void append_json_string(std::string& out, const std::string& value) {
-            out.push_back("");
+            out.push_back('');
             for (unsigned char c : value) {
                 switch (c) {
                     case "": out += "\\\""; break;
@@ -96,7 +95,7 @@ namespace psl {
                 }
             }
 
-            out.push_back("");
+            out.push_back('');
         }
 
         void encode_value(const Value& value, std::string& out, int depth) {
@@ -116,7 +115,7 @@ namespace psl {
                 bool first = true;
 
                 for (const auto& item : (*a)->values) {
-                    if (!first) out.push_back(",");
+                    if (!first) out.push_back(',');
                     first = false;
 
                     //append_json_string(out, key);
@@ -124,12 +123,12 @@ namespace psl {
                     encode_value(item, out, depth + 1);
                 }
 
-                out.push_back("]");
+                out.push_back(']');
                 return;
             }
 
             if (const auto* o = std::get_if<std::shared_ptr<ObjectValue>>(&value.data)) {
-                out.push_back("{");
+                out.push_back('{');
                 bool first = true;
 
                 for (const auto& [key, item] : (*o)->values) {
@@ -137,11 +136,11 @@ namespace psl {
                     first = false;
 
                     append_json_string(out, key);
-                    out.push_back(":");
+                    out.push_back(':');
                     encode_value(item, out, depth + 1);
                 }
 
-                out.push_back("}");
+                out.push_back('}');
                 return;
             }
 

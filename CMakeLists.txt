@@ -55,7 +55,7 @@ if(MSVC)
 
     target_link_libraries(psl_core PUBLIC ws2_32)
 else()
-    target_compile_options(psl_core PRIVATE -Wall -Wextra -Wpendantic -Wconversion -Wshadow)
+    target_compile_options(psl_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 
     if (PSL_WARNINGS_AS_ERRORS)
         target_compile_options(psl_core PRIVATE -Werror)

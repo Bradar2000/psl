@@ -20,7 +20,7 @@
 
 namespace psl {
 
-    Parser:Parser(std::vector<Token> tokens, std::string file) : tokens_(std::move(tokens)), file_(std::move(file)) {}
+    Parser::Parser(std::vector<Token> tokens, std::string file) : tokens_(std::move(tokens)), file_(std::move(file)) {}
 
     std::vector<StmtPtr> Parser::parse() {
         std::vector<StmtPtr> statements;
@@ -83,7 +83,7 @@ namespace psl {
             do {
                 params.push_back(consume(TokenType::Identifier, "Expected a parameter name").lexeme);
                 if (params.size() > 255) fail(previous(), "A function cannot have more than 255 parameters"); // who makes a function with 255 parameters????
-            } while (match({TokenType::Comma}))
+            } while (match({TokenType::Comma}));
         }
 
         consume(TokenType::RightParen, "Expected ')' after parameters");
@@ -149,7 +149,7 @@ namespace psl {
         stmt->kind = Stmt::Kind::Block;
         stmt->position = opening.position;
 
-        while (!check(Token::RightBrace) && !at_end()) stmt->statements.push_back(declaration());
+        while (!check(TokenType::RightBrace) && !at_end()) stmt->statements.push_back(declaration());
         consume(TokenType::RightBrace, "Expected '}' after block");
 
         return stmt;
@@ -412,8 +412,8 @@ PSL_BINARY_PARSER(factor, unary, TokenType::Slash, TokenType::Star, TokenType::P
         }
 
         if (match({TokenType::Null})) { auto e = std::make_shared<Expr>(); e->kind = Expr::Kind::Literal; e->position = previous().position; return e; }
-        if (match({TokenType::Number})) { auto e = std::make_shared<Expr>(); e->kind = Expr::Kind::Literal; e->position = previous().position; e->literal = previous().number return e; }
-        if (match({TokenType::String})) { auto e = std::make_shared<Expr>(); e->kind = Expr::Kind::Literal; e->position = previous().position; e->literal = previous().lexeme return e; }
+        if (match({TokenType::Number})) { auto e = std::make_shared<Expr>(); e->kind = Expr::Kind::Literal; e->position = previous().position; e->literal = previous().number; return e; }
+        if (match({TokenType::String})) { auto e = std::make_shared<Expr>(); e->kind = Expr::Kind::Literal; e->position = previous().position; e->literal = previous().lexeme; return e; }
         if (match({TokenType::Identifier})) { auto e = std::make_shared<Expr>(); e->kind = Expr::Kind::Literal; e->position = previous().position; e->text = previous().lexeme; return e; }
         if (match({TokenType::LeftParen})) { ExprPtr e = expression(); consume(TokenType::RightParen, "Expected ')' after expression"); return e; }
         if (match({TokenType::LeftBracket})) {
