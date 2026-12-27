@@ -60,14 +60,14 @@ Template delimeters:
     bool parse_bind(const std::string& value, std::string& host, unsigned short& port) {
         std::string port_text;
 
-        if (!value.empty() && value.front() == "[") {
-            const auto close = value.find("]");
-            if (close == std::string::npos || close + 1 >= value.size() || value[close + 1] != ":") return false;
+        if (!value.empty() && value.front() == '[') {
+            const auto close = value.find(']');
+            if (close == std::string::npos || close + 1 >= value.size() || value[close + 1] != ':') return false;
 
             host = value.substr(1, close - 1);
             port_text = value.substr(close + 2);
         } else {
-            const auto colon = value.rfind(":");
+            const auto colon = value.rfind(':');
             if (colon == std::string::npos) return false;
 
             host = value.substr(0, colon);
@@ -85,7 +85,7 @@ Template delimeters:
         return true;
     }
 
-    int run_file(const std::string::path& path, const std::vector<std::string>& args, bool check_only) {
+    int run_file(const std::filesystem::path& path, const std::vector<std::string>& args, bool check_only) {
         const std::string source = read_all(path);
 
         psl::ExecutionOptions options;
@@ -94,7 +94,7 @@ Template delimeters:
         options.working_directory = std::filesystem::absolute(path).parent_path();
         options.arguments = args;
 
-        psl::Interpreter vm;
+        psl::Interpreter vm(options);
 
         auto arg_array = std::make_shared<psl::ArrayValue>();
         for (const auto& arg : args) arg_array->values.emplace_back(arg);
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
                     catch (...) { std::cerr << "PSL: invalid thread count\n"; return 2; }
 
                     if (options.threads == 0 || options.threads > 64) { std::cerr << "PSL: --threads must be between 1 and 64\n"; return 2; }
-                } else if (!arg.empty() && arg[0] == "-") {
+                } else if (!arg.empty() && arg[0] == '-') {
                     std::cerr << "PSL: unknown server option: " << arg << "\n"; return 2;
                 } else if (target.empty()) target = arg;
                 else { std::cerr << "PSL: unexpected argument: " << arg << "\n"; return 2; }

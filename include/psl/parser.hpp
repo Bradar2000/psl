@@ -32,6 +32,7 @@ namespace psl {
             StmtPtr function_declaration();
             StmtPtr block_statement();
             StmtPtr if_statement();
+            StmtPtr while_statement();
             StmtPtr for_statement();
             StmtPtr require_statement();
             StmtPtr try_catch_statement();
@@ -48,7 +49,7 @@ namespace psl {
             ExprPtr unary();
             ExprPtr call();
             ExprPtr primary();
-            bool is_assignable(const ExprPtr& expression) const;
+            bool is_assignable(const ExprPtr& expression);
             [[noreturn]] void fail(const Token& token, const std::string& message) const;
     };
 } // namespace psl

@@ -6,7 +6,7 @@
 namespace psl {
     enum class TokenType {
         End, Identifier, Number, String,
-        Let, Const, Var, Fn, Return, If, Else, While, For, In, Break, Continue, Try, Catch,
+        Let, Const, Var, Fn, Return, If, Else, ElseIf, While, For, In, Break, Continue, Try, Catch,
         True, False, Null, Require, As, LeftParen, RightParen, LeftBrace, RightBrace, LeftBracket,
         RightBracket, Comma, Dot, Colon, Semicolon, Question, Plus, Minus, Star, Slash, Percent,
         Bang, Equal, Less, Greater, PlusEqual, MinusEqual, StarEqual, SlashEqual, EqualEqual,

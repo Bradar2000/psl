@@ -21,6 +21,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
+#include <limits>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -66,9 +68,9 @@ namespace psl {
             if (auto p = std::get_if<bool>(&a.data)) return *p == std::get<bool>(b.data);
             if (auto p = std::get_if<double>(&a.data)) return *p == std::get<double>(b.data);
             if (auto p = std::get_if<std::string>(&a.data)) return *p == std::get<std::string>(b.data);
-            if (auto p = std::get_if<std::shared_ptr<ArrayValue>>(&a.data)) return *p == std::get<std::shared_ptr<ArrayValue>>(b.data).get();
-            if (auto p = std::get_if<std::shared_ptr<ObjectValue>>(&a.data)) return *p == std::get<std::shared_ptr<ArrayValue>>(b.data).get();
-            if (auto p = std::get_if<std::shared_ptr<FunctionValue>>(&a.data)) return *p == std::get<std::shared_ptr<FunctionValue>>(b.data).get();
+            if (auto p = std::get_if<std::shared_ptr<ArrayValue>>(&a.data)) return *p == std::get<std::shared_ptr<ArrayValue>>(b.data);
+            if (auto p = std::get_if<std::shared_ptr<ObjectValue>>(&a.data)) return *p == std::get<std::shared_ptr<ObjectValue>>(b.data);
+            if (auto p = std::get_if<std::shared_ptr<FunctionValue>>(&a.data)) return *p == std::get<std::shared_ptr<FunctionValue>>(b.data);
 
             return false; // for any other types
         }
@@ -223,14 +225,14 @@ namespace psl {
             case Stmt::Kind::Return: throw ReturnSignal{statement->expression ? evaluate(statement->expression) : Value()};
             case Stmt::Kind::Break: throw BreakSignal{};
             case Stmt::Kind::Continue: throw ContinueSignal{};
-            case Stmt::Kind::Import: {
+            case Stmt::Kind::Require: {
                 if (statement->name.rfind("std/", 0) == 0) {
                     auto module = std::make_shared<ObjectValue>();
 
                     if (statement->name == "std/json") {
                         module->values["encode"] = Value(Value::Native([](Interpreter&, const std::vector<Value>& a) {
                             if (a.size() != 1) throw PslError("json.encode expects 1 argument");
-                            return Value(jsonb_encode(a[0]));
+                            return Value(json_encode(a[0]));
                         }));
 
                         module->values["decode"] = Value(Value::Native([](Interpreter&, const std::vector<Value>& a) {
@@ -249,22 +251,36 @@ namespace psl {
                             return Value(std::sqrt(numeric(a[0], {})));
                         }));
                         module->values["pow"] = Value(Value::Native([](Interpreter&, const std::vector<Value>& a) {
-                            // TODO
+                            if (a.size() != 2) throw PslError("math.pow expects 2 arguments");
+                            return Value(std::pow(numeric(a[0], {}), numeric(a[1], {})));
                         }));
                         module->values["atan"] = Value(Value::Native([](Interpreter&, const std::vector<Value>& a) {
-                            // TODO
+                            if (a.size() != 1) throw PslError("math.atan expects 1 argument");
+                            return Value(std::atan(numeric(a[0], {})));
                         }));
                         module->values["tan"] = Value(Value::Native([](Interpreter&, const std::vector<Value>& a) {
-                            // TODO
+                            if (a.size() != 1) throw PslError("math.tan expects 1 argument");
+                            return Value(std::tan(numeric(a[0], {})));
                         }));
                         module->values["max"] = Value(Value::Native([](Interpreter&, const std::vector<Value>& a) {
-			    // TODO
+                            if (a.empty()) throw PslError("math.max expects at least 1 argument");
+                            double result = numeric(a.front(), {});
+                            for (std::size_t i = 1; i < a.size(); ++i) result = std::max(result, numeric(a[i], {}));
+                            return Value(result);
                         }));
                         module->values["min"] = Value(Value::Native([](Interpreter&, const std::vector<Value>& a) {
-			    // TODO
+                            if (a.empty()) throw PslError("math.min expects at least 1 argument");
+                            double result = numeric(a.front(), {});
+                            for (std::size_t i = 1; i < a.size(); ++i) result = std::min(result, numeric(a[i], {}));
+                            return Value(result);
                         }));
                         module->values["clamp"] = Value(Value::Native([](Interpreter&, const std::vector<Value>& a) {
-			    // TODO
+                            if (a.size() != 3) throw PslError("math.clamp expects 3 arguments");
+                            const double value = numeric(a[0], {});
+                            const double low = numeric(a[1], {});
+                            const double high = numeric(a[2], {});
+                            if (low > high) throw PslError("math.clamp minimum must not exceed maximum");
+                            return Value(std::clamp(value, low, high));
                         }));
                     } else runtime_fail("Unknown standard module '" + statement->name + "'.", statement->position);
 
@@ -273,6 +289,7 @@ namespace psl {
                     return;
                 }
 
+                if (!options_.allow_file_io) runtime_fail("File imports are disabled", statement->position);
                 const auto path = resolve_path(options_, statement->name);
                 if (statement->alias.empty()) { load_file(path, true); return; }
 
@@ -340,7 +357,7 @@ namespace psl {
                 for (const auto& item : expression->items) array->values.push_back(evaluate(item));
                 return Value(array);
             }
-            case Expr::Kind::Object {
+            case Expr::Kind::Object: {
                 auto object = std::make_shared<ObjectValue>();
 
                 for (const auto& [key, item] : expression->properties) object->values[key] = evaluate(item);
@@ -356,12 +373,12 @@ namespace psl {
             }
             case Expr::Kind::Binary: {
                 Value left = evaluate(expression->left);
-                Value right = evaluate(expression->right);
-
                 const auto& op = expression->text;
 
-                if (expression->text == "&&") return left.truthy() ? right.truthy() : Value(false);
-                if (expression->text == "||") return left.truthy ? Value(true) : right.truthy();
+                if (op == "&&") return left.truthy() ? Value(evaluate(expression->right).truthy()) : Value(false);
+                if (op == "||") return left.truthy() ? Value(true) : Value(evaluate(expression->right).truthy());
+
+                Value right = evaluate(expression->right);
 
                 if (op == "+") {
                     if (std::holds_alternative<std::string>(left.data) || std::holds_alternative<std::string>(right.data)) return Value(left.to_string() + right.to_string());
@@ -384,7 +401,7 @@ namespace psl {
                     const double d = numeric(right, expression->position);
                     if (d == 0.0) runtime_fail("Modulus by zero", expression->position);
 
-                    return Value(std::fmod(numeric(left, expression->position) / d));
+                    return Value(std::fmod(numeric(left, expression->position), d));
                 }
 
                 if (op == ">" || op == ">=" || op == "<" || op == "<=") {
@@ -411,10 +428,10 @@ namespace psl {
 
                 runtime_fail("Unknown binary operator '" + op + "'.", expression->position);
             }
-            case Expr::Kind::Conditional {
+            case Expr::Kind::Conditional: {
                 return evaluate(expression->left).truthy() ? evaluate(expression->right) : evaluate(expression->third);
             }
-            case Expr::Kind::Assign {
+            case Expr::Kind::Assign: {
                 Value rhs = evaluate(expression->right);
 
                 if (expression->text != "=") {
@@ -426,8 +443,8 @@ namespace psl {
 
                     const std::string op = expression->text.substr(0, 1);
                     if (op == "+") rhs = (std::holds_alternative<std::string>(current.data) || std::holds_alternative<std::string>(rhs.data)) ? Value(current.to_string() + rhs.to_string()) : Value(numeric(current, expression->position) + numeric(rhs, expression->position));
-                    else if (op == "-") rhs = Value(numeric(current, expression->position) - numeric(rhs, expression->position))
-                    else if (op == "*") rhs = Value(numeric(current, expression->position) * numeric(rhs, expression->position))
+                    else if (op == "-") rhs = Value(numeric(current, expression->position) - numeric(rhs, expression->position));
+                    else if (op == "*") rhs = Value(numeric(current, expression->position) * numeric(rhs, expression->position));
                     else {
                         const double divisor = numeric(rhs, expression->position);
                         if (divisor == 0.0) runtime_fail("Division by zero", expression->position);
@@ -494,7 +511,7 @@ namespace psl {
         }
 
         if (auto s = std::get_if<std::string>(&object.data)) {
-            if (property == "length") return Value(static_cast<double>(s->size));
+            if (property == "length") return Value(static_cast<double>(s->size()));
         }
 
         runtime_fail("Cannot read property '" + property + "' from " + object.type_name(), where);
@@ -512,7 +529,7 @@ namespace psl {
     Value Interpreter::get_index(const Value& object, const Value& index, SourcePosition where) {
         if (auto a = std::get_if<std::shared_ptr<ArrayValue>>(&object.data)) {
             const double n = numeric(index, where);
-            if (n < 0 || std::floor(n) != n || n >= static_cast<double>((*a)->values->size())) return Value();
+            if (n < 0 || std::floor(n) != n || n >= static_cast<double>((*a)->values.size())) return Value();
 
             return (*a)->values[static_cast<std::size_t>(n)];
         }
@@ -521,7 +538,7 @@ namespace psl {
             const std::string key = index.to_string();
             auto it = (*o)->values.find(key);
 
-            return it == (*o)->values.end ? Value() : it->second;
+            return it == (*o)->values.end() ? Value() : it->second;
         }
 
         if (auto s = std::get_if<std::string>(&object.data)) {
@@ -575,41 +592,199 @@ namespace psl {
     }
 
     void Interpreter::define_builtins() {
-        const auto native = [this](const std::string& name, Value::Native fn) { globals_->define(name, Value(std::move(fn)), true); };
+        const auto native = [this](const std::string& name, Value::Native fn) {
+            globals_->define(name, Value(std::move(fn)), true);
+        };
+        const auto trim = [](std::string value) {
+            const auto first = value.find_first_not_of(" \t\r\n");
+            if (first == std::string::npos) return std::string{};
+            const auto last = value.find_last_not_of(" \t\r\n");
+            return value.substr(first, last - first + 1);
+        };
 
-        native("print", [](Interpreter& vm, const std::vector<Value>& args) { for (const auto& arg : args) vm.write(arg.to_string()); return Value(); });
-        native("write", [](Interpreter& vm, const std::vector<Value>& args) { for (const auto& arg : args) vm.write(arg.to_string()); return Value(); });
-        native("println", [](Interpreter& vm, const std::vector<Value>& args) { for (std::size_t i=0;i<args.size();++i) { if (i) vm.write(" "); vm.write(args[i].to_string()); } vm.write("\n"); return Value(); });
-        native("len", [](Interpreter& vm, const std::vector<Value>& args) { if (a.size()!=1) throw PslError("len expects 1 argument"); if (auto s=std::get_if<std::string>(&a[0].data)) return Value(static_cast<double>(s->size())); if (auto v=std::get_if<std::shared_ptr<ArrayValue>>(&a[0].data)) return Value(static_cast<double>((*v)->values.size())); if (auto o=std::get_if<std::shared_ptr<ObjectValue>>(&a[0].data)) return Value(static_cast<double>((*o)->values.size())); throw PslError("len expects a string, array or object"); });
-        native("type", [](Interpreter& vm, const std::vector<Value>& args) { if (a.size()!=1) throw PslError("type expects 1 argument"); return Value(a[0].type_name()); });
-        native("upper", [](Interpreter& vm, const std::vector<Value>& args) { if (a.size()!=1) throw PslError("upper expects 1 argument"); return Value(upper_copy(a[0].to_string())); });
-        native("lower", [](Interpreter& vm, const std::vector<Value>& args) { if (a.size()!=1) throw PslError("lower expects 1 argument"); return Value(lower_copy(a[0].to_string())); });
-        native("trim", [](Interpreter& vm, const std::vector<Value>& args) { if (a.size()!=1) throw PslError("trim expects 1 argument"); return Value(trim_copy(a[0].to_string())); });
-        native("html_escape", [](Interpreter& vm, const std::vector<Value>& args)) {
-            if (a.size() != 1) throw PslError("html_escape expects 1 argument");
-
-            std::string out;
-            for (char c : a[0].to_string()) {
-                switch (c) { case "&": out += "&amp;"; break; case "<": out += "&lt;" break;
-                   case ">": out += "&gt;"; break; case '\"': out += "&quot;"; break;
-                   case "\": out += "&#39;"; break; default: out.push_back(c); break; }
+        native("print", [](Interpreter& vm, const std::vector<Value>& args) {
+            for (const auto& arg : args) vm.write(arg.to_string());
+            return Value();
+        });
+        native("write", [](Interpreter& vm, const std::vector<Value>& args) {
+            for (const auto& arg : args) vm.write(arg.to_string());
+            return Value();
+        });
+        native("println", [](Interpreter& vm, const std::vector<Value>& args) {
+            for (std::size_t i = 0; i < args.size(); ++i) {
+                if (i != 0) vm.write(" ");
+                vm.write(args[i].to_string());
             }
-
+            vm.write("\n");
+            return Value();
+        });
+        native("len", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("len expects 1 argument");
+            if (const auto* text = std::get_if<std::string>(&args[0].data)) return Value(static_cast<double>(text->size()));
+            if (const auto* array = std::get_if<std::shared_ptr<ArrayValue>>(&args[0].data)) return Value(static_cast<double>((*array)->values.size()));
+            if (const auto* object = std::get_if<std::shared_ptr<ObjectValue>>(&args[0].data)) return Value(static_cast<double>((*object)->values.size()));
+            throw PslError("len expects a string, array or object");
+        });
+        native("type", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("type expects 1 argument");
+            return Value(args[0].type_name());
+        });
+        native("upper", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("upper expects 1 argument");
+            return Value(upper_copy(args[0].to_string()));
+        });
+        native("lower", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("lower expects 1 argument");
+            return Value(lower_copy(args[0].to_string()));
+        });
+        native("trim", [trim](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("trim expects 1 argument");
+            return Value(trim(args[0].to_string()));
+        });
+        native("html_escape", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("html_escape expects 1 argument");
+            std::string out;
+            for (char c : args[0].to_string()) {
+                switch (c) {
+                    case '&': out += "&amp;"; break;
+                    case '<': out += "&lt;"; break;
+                    case '>': out += "&gt;"; break;
+                    case '"': out += "&quot;"; break;
+                    case '\'': out += "&#39;"; break;
+                    default: out.push_back(c); break;
+                }
+            }
             return Value(out);
         });
-        native("contains", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
-        native("join", [](Interpreter& vm, const std::vector<Value>& args) {  }; }); // nuh uh, not naming this to fucking 'implode' (php ref)
-        native("split", [](Interpreter& vm, const std::vector<Value>& args) {  }; }); // neither this to 'explode'
-        native("env", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
-        native("clock_ms", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
-        native("sleep_ms", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
-        native("file_read_contents", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
-        native("file_write_contents", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
-        native("file_exists", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
-        native("folder_exists", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
-        native("is_file", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
-        native("is_folder", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
-        native("require", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
-        native("throw", [](Interpreter& vm, const std::vector<Value>& args) {  }; });
+        native("contains", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 2) throw PslError("contains expects 2 arguments");
+            if (const auto* text = std::get_if<std::string>(&args[0].data))
+                return Value(text->find(args[1].to_string()) != std::string::npos);
+            if (const auto* array = std::get_if<std::shared_ptr<ArrayValue>>(&args[0].data)) {
+                return Value(std::any_of((*array)->values.begin(), (*array)->values.end(), [&](const Value& item) {
+                    return values_equal(item, args[1]);
+                }));
+            }
+            if (const auto* object = std::get_if<std::shared_ptr<ObjectValue>>(&args[0].data))
+                return Value((*object)->values.contains(args[1].to_string()));
+            throw PslError("contains expects a string, array or object as its first argument");
+        });
+        native("join", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 2) throw PslError("join expects 2 arguments");
+            const auto* array = std::get_if<std::shared_ptr<ArrayValue>>(&args[0].data);
+            if (!array) throw PslError("join expects an array as its first argument");
+            const std::string separator = args[1].to_string();
+            std::string out;
+            for (std::size_t i = 0; i < (*array)->values.size(); ++i) {
+                if (i != 0) out += separator;
+                out += (*array)->values[i].to_string();
+            }
+            return Value(out);
+        });
+        native("split", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 2) throw PslError("split expects 2 arguments");
+            const std::string input = args[0].to_string();
+            const std::string separator = args[1].to_string();
+            if (separator.empty()) throw PslError("split separator cannot be empty");
+            auto result = std::make_shared<ArrayValue>();
+            std::size_t cursor = 0;
+            for (;;) {
+                const auto next = input.find(separator, cursor);
+                if (next == std::string::npos) { result->values.emplace_back(input.substr(cursor)); break; }
+                result->values.emplace_back(input.substr(cursor, next - cursor));
+                cursor = next + separator.size();
+            }
+            return Value(result);
+        });
+        native("range", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.empty() || args.size() > 3) throw PslError("range expects 1 to 3 arguments");
+            const double start = args.size() > 1 ? numeric(args[0], {}) : 0.0;
+            const double end = args.size() > 1 ? numeric(args[1], {}) : numeric(args[0], {});
+            const double step = args.size() > 2 ? numeric(args[2], {}) : 1.0;
+            if (step == 0.0) throw PslError("range step cannot be zero");
+            auto result = std::make_shared<ArrayValue>();
+            for (double value = start; step > 0 ? value < end : value > end; value += step) {
+                if (result->values.size() >= 1'000'000) throw PslError("range result is too large");
+                result->values.emplace_back(value);
+            }
+            return Value(result);
+        });
+        native("json_encode", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("json_encode expects 1 argument");
+            return Value(json_encode(args[0]));
+        });
+        native("json_decode", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("json_decode expects 1 argument");
+            return json_decode(args[0].to_string());
+        });
+        native("env", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("env expects 1 argument");
+            const char* value = std::getenv(args[0].to_string().c_str());
+            return value ? Value(value) : Value();
+        });
+        native("clock_ms", [](Interpreter&, const std::vector<Value>& args) {
+            if (!args.empty()) throw PslError("clock_ms expects no arguments");
+            const auto now = std::chrono::steady_clock::now().time_since_epoch();
+            return Value(static_cast<double>(std::chrono::duration_cast<std::chrono::milliseconds>(now).count()));
+        });
+        native("sleep_ms", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("sleep_ms expects 1 argument");
+            const double duration = numeric(args[0], {});
+            if (duration < 0 || duration > 86'400'000) throw PslError("sleep_ms duration is out of range");
+            std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<long long>(duration)));
+            return Value();
+        });
+        native("file_read_contents", [this](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("file_read_contents expects 1 argument");
+            if (!options_.allow_file_io) throw PslError("File I/O is disabled");
+            const auto path = resolve_path(options_, args[0].to_string());
+            std::ifstream input(path, std::ios::binary);
+            if (!input) throw PslError("Cannot read file '" + path.string() + "'");
+            std::ostringstream contents;
+            contents << input.rdbuf();
+            if (input.bad()) throw PslError("Failed while reading file '" + path.string() + "'");
+            return Value(contents.str());
+        });
+        native("file_write_contents", [this](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 2) throw PslError("file_write_contents expects 2 arguments");
+            if (!options_.allow_file_io) throw PslError("File I/O is disabled");
+            const auto path = resolve_path(options_, args[0].to_string());
+            std::ofstream output(path, std::ios::binary | std::ios::trunc);
+            if (!output) throw PslError("Cannot write file '" + path.string() + "'");
+            const std::string content = args[1].to_string();
+            output.write(content.data(), static_cast<std::streamsize>(content.size()));
+            if (!output) throw PslError("Failed while writing file '" + path.string() + "'");
+            return Value(true);
+        });
+        const auto path_test = [this](const std::vector<Value>& args, int kind) {
+            if (args.size() != 1) throw PslError("Filesystem check expects 1 argument");
+            if (!options_.allow_file_io) throw PslError("File I/O is disabled");
+            const auto path = resolve_path(options_, args[0].to_string());
+            std::error_code error;
+            const bool is_file = std::filesystem::is_regular_file(path, error);
+            if (kind == 0) return std::filesystem::exists(path, error) && !error;
+            if (kind == 1) return std::filesystem::is_directory(path, error) && !error;
+            return is_file && !error;
+        };
+        native("file_exists", [path_test](Interpreter&, const std::vector<Value>& args) { return Value(path_test(args, 0)); });
+        native("folder_exists", [path_test](Interpreter&, const std::vector<Value>& args) { return Value(path_test(args, 1)); });
+        native("is_file", [path_test](Interpreter&, const std::vector<Value>& args) { return Value(path_test(args, 2)); });
+        native("is_folder", [path_test](Interpreter&, const std::vector<Value>& args) { return Value(path_test(args, 1)); });
+        native("require", [this](Interpreter&, const std::vector<Value>& args) {
+            if (args.size() != 1) throw PslError("require expects 1 argument");
+            if (!options_.allow_file_io) throw PslError("File I/O is disabled");
+            load_file(resolve_path(options_, args[0].to_string()), true);
+            return Value();
+        });
+        native("throw", [](Interpreter&, const std::vector<Value>& args) -> Value {
+            if (args.size() != 1) throw PslError("throw expects 1 argument");
+            throw PslError(args[0].to_string());
+        });
+        native("assert", [](Interpreter&, const std::vector<Value>& args) {
+            if (args.empty() || args.size() > 2) throw PslError("assert expects 1 or 2 arguments");
+            if (!args[0].truthy()) throw PslError(args.size() == 2 ? args[1].to_string() : "Assertion failed");
+            return Value(true);
+        });
     }
+
 } // namespace psl

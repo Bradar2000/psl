@@ -3,6 +3,9 @@ if request.path == "/health" {
 } elseif request.path == "/hello" {
     const name = request.query.name
     json({message: "Hello, " + (name == null ? "world" : name)})
+} elseif request.path == "/" {
+    require "./public/index.psl" as psl
+    //write(contents)
 } else {
     set_status(404)
     json({error: "route_not_found", path: request.path})

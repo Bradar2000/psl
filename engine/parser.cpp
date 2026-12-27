@@ -69,6 +69,8 @@ namespace psl {
         stmt->kind = Stmt::Kind::Variable;
         stmt->position = name.position;
         stmt->name = name.lexeme;
+        stmt->constant = constant;
+        stmt->expression = std::move(initializer);
 
         return stmt;
     }
@@ -164,7 +166,11 @@ namespace psl {
 
         StmtPtr then_branch = statement();
         StmtPtr else_branch;
-        if (match({TokenType::Else})) else_branch = statement();
+        if (match({TokenType::ElseIf})) else_branch = if_statement();
+        else if (match({TokenType::Else})) {
+            if (match({TokenType::If})) else_branch = if_statement();
+            else else_branch = statement();
+        }
 
         auto stmt = std::make_shared<Stmt>();
         stmt->kind = Stmt::Kind::If;
@@ -414,7 +420,7 @@ PSL_BINARY_PARSER(factor, unary, TokenType::Slash, TokenType::Star, TokenType::P
         if (match({TokenType::Null})) { auto e = std::make_shared<Expr>(); e->kind = Expr::Kind::Literal; e->position = previous().position; return e; }
         if (match({TokenType::Number})) { auto e = std::make_shared<Expr>(); e->kind = Expr::Kind::Literal; e->position = previous().position; e->literal = previous().number; return e; }
         if (match({TokenType::String})) { auto e = std::make_shared<Expr>(); e->kind = Expr::Kind::Literal; e->position = previous().position; e->literal = previous().lexeme; return e; }
-        if (match({TokenType::Identifier})) { auto e = std::make_shared<Expr>(); e->kind = Expr::Kind::Literal; e->position = previous().position; e->text = previous().lexeme; return e; }
+        if (match({TokenType::Identifier})) { auto e = std::make_shared<Expr>(); e->kind = Expr::Kind::Variable; e->position = previous().position; e->text = previous().lexeme; return e; }
         if (match({TokenType::LeftParen})) { ExprPtr e = expression(); consume(TokenType::RightParen, "Expected ')' after expression"); return e; }
         if (match({TokenType::LeftBracket})) {
             Token start = previous();
@@ -436,7 +442,7 @@ PSL_BINARY_PARSER(factor, unary, TokenType::Slash, TokenType::Star, TokenType::P
             e->kind = Expr::Kind::Object;
             e->position = start.position;
 
-            if (!check({TokenType::RightBrace})) {
+            if (!check(TokenType::RightBrace)) {
                 do {
                     std::string key;
 
@@ -460,6 +466,6 @@ PSL_BINARY_PARSER(factor, unary, TokenType::Slash, TokenType::Star, TokenType::P
     }
 
     [[noreturn]] void Parser::fail(const Token& token, const std::string& message) const {
-        throw PslError(message + " (got )" + token_type_name(token.type) + ")", token.position, file_);
+        throw PslError(message + " (got " + token_type_name(token.type) + ")", token.position, file_);
     }
 } // namespace psl

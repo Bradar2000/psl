@@ -19,7 +19,7 @@
                     }
                 %>
             </ul>
-            <p>Request path: <%psl print(request.path) %></p>
+            <p>Request path: /</p>
         </main>
     </body>
 </html>
