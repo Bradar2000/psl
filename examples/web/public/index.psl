@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>PSL development server</title>
+    </head>
+    <body>
+        <%psl
+            const title = "PSL is running!"
+            const facts = ["C++ runtime", "Native HTTP server", "Template rendering", "Inspired by PHP"]
+        %>
+        <main>
+            <h1><%psl print(title) %></h1>
+            <ul>
+                <%psl
+                    for fact in facts {
+                        print("<li>" + fact + "</li>")
+                    }
+                %>
+            </ul>
+            <p>Request path: <%psl print(request.path) %></p>
+        </main>
+    </body>
+</html>

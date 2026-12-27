@@ -1,0 +1,9 @@
+if request.path == "/health" {
+    json({status: "ok", runtime: "PSL", version: "1.0.0"})
+} elseif request.path == "/hello" {
+    const name = request.query.name
+    json({message: "Hello, " + (name == null ? "world" : name)})
+} else {
+    set_status(404)
+    json({error: "route_not_found", path: request.path})
+}

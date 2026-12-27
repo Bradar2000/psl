@@ -1,0 +1,9 @@
+const language = "PSL"
+const version = "1.0.0"
+
+fn greet(name) {
+    return "Hello, " + name + "!"
+}
+
+println(greet("world"))
+println(language + " " + version)
